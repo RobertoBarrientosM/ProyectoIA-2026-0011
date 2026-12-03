@@ -10,7 +10,7 @@ from document_viewer import document_viewer
 from material_categories import category_options
 from inventory_routes import LABELS, OUTSIDE_INVENTORY
 from review_confirmation import header_review_context, manual_emission_required
-from review_policy import READY, structure_issue
+from review_policy import READY, residual_confirmation_needed, structure_issue
 from observation_routes import review_routes
 from store import (ReviewConflict, correct_guide, event, guide_document_choices, guide_header_impact, guide_page,
                    guide_reopened_for, reopen_guide_approvals)
@@ -335,7 +335,8 @@ def review_guides(db, lot, snapshot, actor, catalog, *, catalog_error=False, sho
             for field, literals in readings.items():
                 st.caption(f'{HEADER_LABELS[field]} leído · ' + " / ".join(dict.fromkeys(literals)))
         if "patio" in alerts and not route_pending and not ({"origin", "dest"} & choices.keys()):
-            st.warning("Coteja el origen, el destino y el sentido del recorrido en la guía.")
+            st.warning("Movimiento indeterminado. En No, coteja el origen y el destino con la guía. "
+                       "La confirmación de la categoría no resuelve el recorrido.")
         if "fecha" in alerts and "date" not in choices:
             st.warning("Confirma la fecha de emisión de la guía.")
         if "cantidad" in alerts:
@@ -360,6 +361,20 @@ def review_guides(db, lot, snapshot, actor, catalog, *, catalog_error=False, sho
             if (draft.get("guide"), draft.get("page"), draft.get("versions")) != (key, pid, versions):
                 draft = {}
             shared, changes = edit_guide(group, pid, scope, choices, draft, len(pages) > 1)
+        residual_confirmed = []
+        for entry in pending:
+            row = entry["row"]
+            if row["page_id"] != pid:
+                continue
+            edits = changes.get(row["id"], {})
+            data = entry["data"] | edits
+            material = data.get("desc")
+            changed_material = "desc" in edits or "category" in edits
+            if (material and data.get("category") == "Otros"
+                    and (changed_material or residual_confirmation_needed(data))
+                    and st.checkbox(f"Confirmo la categoría Otros · {material}",
+                                    key=f'{scope}-otros-{row["id"]}-{hash(material)}', disabled=not actor)):
+                residual_confirmed.append(row["id"])
         ready = sum(entry["state"] == READY for entry in pending)
         reopened = any(guide_reopened_for(entry["data"], lot, key) for entry in pending)
         mixed = any(entry["row"]["status"] == "Aprobado" for entry in entries)
@@ -397,7 +412,7 @@ def review_guides(db, lot, snapshot, actor, catalog, *, catalog_error=False, sho
         left_button, right_button = st.columns(2)
         confirm = left_button.button("Sí", key=f"si-{scope}", type="primary",
                                      disabled=not (allowed and not affected and not invalid_header
-                                                   and (ready or reopened or shared or changes)
+                                                   and (ready or reopened or shared or changes or residual_confirmed)
                                                    and set(choices) <= shared.keys()
                                                    and (not route_pending or {"origin", "dest"} <= shared.keys())))
         correct = not is_editing and right_button.button("No", key=f"no-{scope}",
@@ -422,7 +437,7 @@ def review_guides(db, lot, snapshot, actor, catalog, *, catalog_error=False, sho
                 result = correct_guide(db, lot, key, versions, actor, shared, changes,
                                        approve=not pending_only, guided_confirmation=True, visible_header=True,
                                        pending_only=pending_only, header_confirmed=bool(effective_shared),
-                                       page_id=pid, unit_catalog=catalog,
+                                       page_id=pid, unit_catalog=catalog, residual_confirmed=residual_confirmed,
                                        header_context=header_review_context(lot, key, versions) | {"page_id": pid})
             except ReviewConflict:
                 # The next run compares the displayed versions and reopens the latest state.

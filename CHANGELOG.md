@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## v1.0 · aprobación de la categoría residual Otros
+
+- Permite ratificar Otros por fila durante la revisión Sí/No cuando el material es identificable y no tiene una familia específica aplicable.
+- Conserva el cotejo en la auditoría existente y mantiene pendientes las rutas indeterminadas.
+
 ## v1.0 · corrección de categorías
 
 - Selección explícita del perfil de ensayo u operacional. Carga validada del catálogo autorizado fuera de Git.

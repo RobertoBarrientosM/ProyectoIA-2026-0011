@@ -7,6 +7,7 @@ from datetime import date
 from catalog import material_key
 from review_confirmation import manual_emission_required
 from inventory_routes import UNKNOWN, assess_movement
+from material_categories import classify_material
 from rules import (PATIO_ALVAREZ, assess_ocr_quantity, dispatch_location, documentary_material, duplicate_evidence, legacy_quantity_issue, legacy_material_rule, location,
                    material_rule, movement_type, normalize_unit, normalized, outside_scope,
                    parse_quantity, verified_quantity_from_crops)
@@ -125,7 +126,38 @@ def valid_folio(value):
                 and str(value).strip().lstrip("0"))
 
 
-def blocking_alerts(data, *, incomplete=False, unit_catalog=None, movement=None):
+RESIDUAL_CONFIRMATION_SOURCE = "Cotejo manual de Otros"
+RESIDUAL_CONFIRMATION_ALERT = "Confirma la categoría Otros tras cotejar el material en la guía."
+
+
+def residual_catalog_match(data, *, structure_confirmed=False, quantity_confirmed=False):
+    identified = (structure_confirmed or data.get("structure_confirmed_at") or
+                  (data.get("code") and data.get("unit_source") == "Leída" and not structure_issue(data)))
+    return classify_material(data.get("desc"), identified_row=bool(
+        identified and normalize_unit(data.get("unit")) and positive(data.get("signed"))
+        and (quantity_confirmed or not quantity_issue(data))))["category"] == "Otros"
+
+
+def residual_confirmation_needed(data):
+    if data.get("category") != "Otros":
+        return False
+    if (data.get("category_source") == RESIDUAL_CONFIRMATION_SOURCE
+            and data.get("category_confirmed_at") and data.get("category_confirmed_by")):
+        return False
+    return not residual_catalog_match(data)
+
+
+def can_confirm_residual_material(description):
+    text = normalized(description)
+    if (not re.search(r"[a-z]", text)
+            or re.fullmatch(r"(?:otros?|material(?:es)?|pieza(?:s)?|insumo(?:s)?|repuestos?|s i|n a)", text)
+            or re.search(r"\b(?:ilegible|desconocid[oa]s?|sin (?:identificar|lectura|equivalencia)|no identificad[oa]s?)\b", text)):
+        return False
+    classification = classify_material(description, identified_row=True)
+    return classification["category"] == "Otros" or classification["category_status"] == "desconocido"
+
+
+def blocking_alerts(data, *, incomplete=False, unit_catalog=None, movement=None, check_residual=True):
     alerts = {}
     if incomplete:
         alerts["documento"] = DOCUMENT
@@ -172,7 +204,9 @@ def blocking_alerts(data, *, incomplete=False, unit_catalog=None, movement=None)
     unclassified_checked = (data.get("category_status") == "sin_equivalencia_confirmada"
                             and category == "Por clasificar" and data.get("category_confirmed_at")
                             and data.get("category_confirmed_by") and not data.get("category_required"))
-    if data.get("catalog_version") and data.get("category_status") in {"ambiguo", "desconocido"}:
+    if check_residual and residual_confirmation_needed(data):
+        alerts["categoría"] = RESIDUAL_CONFIRMATION_ALERT
+    elif data.get("catalog_version") and data.get("category_status") in {"ambiguo", "desconocido"}:
         alerts["categoría"] = data.get("category_reason") or "Confirma la familia del material"
     elif not unclassified_checked and (data.get("category_required") or data.get("catalog_version") or recommended_category != "Por clasificar") and category in (None, "", "Por clasificar"):
         alerts["categoría"] = "Completa la categoría aprobada del material"

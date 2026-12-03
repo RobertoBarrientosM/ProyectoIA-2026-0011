@@ -23,8 +23,9 @@ from review_confirmation import (header_confirmation_valid, header_review_contex
 
 from rules import (PATIOS, legacy_material_rule, location, material_rule, movement_type,
                    normalize_unit, normalized, outside_scope, parse_quantity, review_location)
-from review_policy import (DOCUMENT, READY, REVIEW, blocking_alerts, duplicate_candidate,
-                           operational_data, positive, quantity_issue, source_line, structure_issue,
+from review_policy import (DOCUMENT, READY, REVIEW, RESIDUAL_CONFIRMATION_SOURCE, blocking_alerts,
+                           can_confirm_residual_material, duplicate_candidate, operational_data, positive,
+                           quantity_issue, residual_catalog_match, source_line, structure_issue,
                            unit_issue, valid_folio)
 
 HEADERS = ("Fecha", "Origen", "Destino", "Categoría", "Material", "GD", "Cantidad",
@@ -664,7 +665,8 @@ def review_snapshot(db, lot, unit_catalog=None, *, guided_reopen=None):
                     if field not in {"requires_individual_review", "guide_reopen_context"}}
         movement = (data.get("movimiento") if row["status"] == "Aprobado" else None) or assess_movement(data)
         alerts = blocking_alerts(data, incomplete=row["page_id"] in page_blocks or row["source"] in file_blocks,
-                                 unit_catalog=unit_catalog, movement=movement)
+                                 unit_catalog=unit_catalog, movement=movement,
+                                 check_residual=row["status"] == "Pendiente")
         if _protected_match(matches):
             alerts["duplicados"] = "Coincide con un movimiento ya aprobado de este lote."
         elif row["status"] == "Pendiente" and any(m["Tipo"] == "Duplicado del lote" for m in matches):
@@ -851,7 +853,7 @@ def _route_resolution(data, actor, reason, source=None, page=None):
 
 
 def _edit_data(old, edits, actor, *, quantity_confirmed=False, unit_confirmed=False,
-               structure_confirmed=False, validate_existing_amount=True):
+               structure_confirmed=False, residual_confirmed=False, validate_existing_amount=True):
     current = operational_data(old)
     data = current | {k: clean(k, v) for k, v in edits.items() if k in EDITABLE}
     for key in ("origin", "dest", "desc"):
@@ -891,14 +893,10 @@ def _edit_data(old, edits, actor, *, quantity_confirmed=False, unit_confirmed=Fa
         if category not in (None, "", "Por clasificar"):
             if category not in category_names():
                 raise ValueError("La categoría debe pertenecer al catálogo activo de materiales")
-            if category == "Otros":
-                identified = (structure_confirmed or data.get("structure_confirmed_at") or
-                              (data.get("code") and data.get("unit_source") == "Leída" and not structure_issue(data)))
-                residual = classify_material(data.get("desc"), identified_row=bool(
-                    identified and data.get("unit") and positive(data.get("signed")) and
-                    (quantity_confirmed or not quantity_issue(data))))
-                if residual["category"] != "Otros":
-                    raise ValueError("Usa Otros solo para una fila cotejada que cumpla los criterios del catálogo residual.")
+            if category == "Otros" and not residual_confirmed and not residual_catalog_match(
+                    data, structure_confirmed=structure_confirmed, quantity_confirmed=quantity_confirmed):
+                raise ValueError("Usa Otros solo para una fila cotejada. Si el catálogo no lo reconoce, "
+                                 "ratifica la categoría en la revisión de la guía.")
             data.update(category=category, category_status="manual", category_source="Corrección manual",
                         category_confirmed_at=now(), category_confirmed_by=actor)
         else:
@@ -942,6 +940,16 @@ def _edit_data(old, edits, actor, *, quantity_confirmed=False, unit_confirmed=Fa
                             category_source="Por clasificar cotejado", category_confirmed_at=now(),
                             category_confirmed_by=actor,
                             category_reason="Descripción cotejada; familia pendiente de equivalencia en el catálogo")
+    if residual_confirmed:
+        if not actor.strip() or data.get("category") != "Otros" or "Otros" not in category_names():
+            raise ValueError("Selecciona Otros en el catálogo activo antes de cotejar la categoría.")
+        if not can_confirm_residual_material(data.get("desc")):
+            raise ValueError("Identifica el material con la guía. Conserva su familia si el catálogo reconoce una específica.")
+        if (not valid_folio(data.get("gd")) or not positive(data.get("signed")) or quantity_issue(data)
+                or unit_issue(data, expected_unit) or structure_issue(data) or data.get("material_review_pending")):
+            raise ValueError("Coteja el folio, el material, la cantidad y la unidad antes de confirmar Otros.")
+        data.update(category_status="manual", category_source=RESIDUAL_CONFIRMATION_SOURCE,
+                    category_confirmed_at=now(), category_confirmed_by=actor)
     data["operational_origin"] = data.get("origin")
     data["operational_destination"] = data.get("dest")
     if {"origin", "dest"} & edits.keys():
@@ -1038,7 +1046,7 @@ def confirm_emission_date(db, lot, key, expected, actor, value, evidence, *, pag
 def correct_guide(db, lot, key, expected, actor, shared, materials, confirmed=(), *,
                   approve=False, header_confirmed=False, page_id=None, unit_catalog=None, date_conflict_note="",
                   header_context=None, visible_header=False, documentary_note="", other_source=False,
-                  guided_confirmation=False, pending_only=False):
+                  guided_confirmation=False, pending_only=False, residual_confirmed=()):
     """Save a guide header and its material exceptions atomically."""
     if not actor.strip():
         raise ValueError("Identifícate antes de guardar la guía.")
@@ -1056,10 +1064,14 @@ def correct_guide(db, lot, key, expected, actor, shared, materials, confirmed=()
         group = review_snapshot(db, lot, unit_catalog)["groups"].get(key)
         rows = {entry["row"]["id"]: entry for entry in group["entries"]} if group else {}
         current = {rid: entry["row"]["version"] for rid, entry in rows.items()}
-        if not current or current != expected or (set(materials) | set(confirmed)) - rows.keys():
+        targets = set(materials) | set(confirmed) | set(residual_confirmed)
+        if not current or current != expected or targets - rows.keys():
             raise ReviewConflict("Cambió la guía. Recárgala y vuelve a guardar.")
+        if residual_confirmed and (not guided_confirmation or page_id is None or any(
+                rows[rid]["row"]["page_id"] != page_id for rid in residual_confirmed)):
+            raise ValueError("Confirma Otros en la página del material que estás revisando.")
         if guided_confirmation:
-            if any(rows[rid]["row"]["status"] != "Pendiente" for rid in set(materials) | set(confirmed)):
+            if any(rows[rid]["row"]["status"] != "Pendiente" for rid in targets):
                 raise ValueError("Ese material ya se aprobó. Revísalo nuevamente antes de corregirlo.")
             impact = guide_header_impact(group, shared)
             if pending_only:
@@ -1137,13 +1149,15 @@ def correct_guide(db, lot, key, expected, actor, shared, materials, confirmed=()
             header_checked = header_confirmed and row["status"] == "Pendiente"
             resolving_route = bool(visible_header and "dest" in shared and documentary_note.strip()
                                    and entry["data"].get("documentary_route_conflict"))
+            category_checked = rid in residual_confirmed
             if not (edits or checked or header_checked or resolving_date or confirming_row or resolving_route
-                    or (pending_observation and route_edit and pending_route(old))):
+                    or category_checked or (pending_observation and route_edit and pending_route(old))):
                 continue
             if row["status"] != "Pendiente":
                 raise ValueError("Reabre los movimientos aprobados antes de cambiar los datos de esta guía.")
             data = _edit_data(old, edits, actor, quantity_confirmed=quantity_checked, unit_confirmed=unit_checked,
-                              structure_confirmed=structure_checked, validate_existing_amount=False)
+                              structure_confirmed=structure_checked, residual_confirmed=category_checked,
+                              validate_existing_amount=False)
             if confirming_row:
                 evidence = documentary_note.strip() or "Cotejo visual del recuadro Fecha de emisión en la página seleccionada."
                 data = _confirmed_emission(data, old, lot, key, source_pages[page_id], actor, stamp, evidence)
