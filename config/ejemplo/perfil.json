@@ -1,0 +1,15 @@
+{
+  "emisor": "000000019",
+  "proveedor": "000000027",
+  "origenes_confirmados": {},
+  "centros_sha256": "0a1ea4f2bb6d71192a17a30c195536f6bb775ef1f4089640afde69852c6fe3f0",
+  "nombres_proveedor": [
+    "proveedor de ensayo spa"
+  ],
+  "direcciones_proveedor": [
+    "calle de ensayo"
+  ],
+  "direccion_ocr_proveedor": "cale de ensayo",
+  "alias_proveedor": "Proveedor ensayo",
+  "variantes_centros": {}
+}

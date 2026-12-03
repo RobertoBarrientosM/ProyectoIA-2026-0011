@@ -1,0 +1,179 @@
+{
+  "schema_version": 2,
+  "version": "sintetica-v07-v08",
+  "reglas": [
+    {
+      "id": "ejemplo-0",
+      "categoria": "Contrapeso",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^contrapeso(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-1",
+      "categoria": "Boyas",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^(?:otros )?boyas?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-2",
+      "categoria": "Flotadores",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^flotador(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-3",
+      "categoria": "Postes",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^poste(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-4",
+      "categoria": "Calzos",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^calzo(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-5",
+      "categoria": "Barandas",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^baranda(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-6",
+      "categoria": "Bases",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^base(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-7",
+      "categoria": "Pasillos",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^pasillo(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "ejemplo-8",
+      "categoria": "Bins",
+      "prioridad": 10,
+      "activo": true,
+      "patrones": [
+        "^bin(?:es|s)?\\b"
+      ]
+    },
+    {
+      "id": "conos",
+      "categoria": "Conos",
+      "activo": true,
+      "prioridad": 200,
+      "patrones": [
+        "^(?:cono|receptaculo) de mortalidad$"
+      ]
+    }
+  ],
+  "reglas_unidad_legacy": [
+    {
+      "categoria": "Contrapeso",
+      "unidad": "UN",
+      "variantes": [
+        "Contrapeso",
+        "Contrapeso",
+        "Contrapesos"
+      ]
+    },
+    {
+      "categoria": "Boyas",
+      "unidad": "UN",
+      "variantes": [
+        "Boya",
+        "Boyas",
+        "Boyas"
+      ]
+    },
+    {
+      "categoria": "Flotadores",
+      "unidad": "UN",
+      "variantes": [
+        "Flotador",
+        "Flotadores",
+        "Flotadors"
+      ]
+    },
+    {
+      "categoria": "Postes",
+      "unidad": "UN",
+      "variantes": [
+        "Poste",
+        "Postes",
+        "Postes"
+      ]
+    },
+    {
+      "categoria": "Calzos",
+      "unidad": "UN",
+      "variantes": [
+        "Calzo",
+        "Calzos",
+        "Calzos"
+      ]
+    },
+    {
+      "categoria": "Barandas",
+      "unidad": "UN",
+      "variantes": [
+        "Baranda",
+        "Barandas",
+        "Barandas"
+      ]
+    },
+    {
+      "categoria": "Bases",
+      "unidad": "UN",
+      "variantes": [
+        "Base",
+        "Bases",
+        "Bases"
+      ]
+    },
+    {
+      "categoria": "Pasillos",
+      "unidad": "UN",
+      "variantes": [
+        "Pasillo",
+        "Pasillos",
+        "Pasillos"
+      ]
+    },
+    {
+      "categoria": "Bins",
+      "unidad": "UN",
+      "variantes": [
+        "Bin",
+        "Bins",
+        "Bins"
+      ]
+    }
+  ]
+}

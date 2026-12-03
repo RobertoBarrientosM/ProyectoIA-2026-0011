@@ -1,0 +1,18 @@
+[server]
+address = "127.0.0.1"
+port = 8509
+disconnectedSessionTTL = 60
+headless = true
+maxUploadSize = 200
+
+[client]
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+primaryColor = "#D6421F"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EDF3F2"
+textColor = "#313F4B"
